@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Coffee POS Pro MAX</title>
+
+<style>
+body{
+  margin:0;
+  font-family:system-ui,Arial;
+  color:#fff;
+
+  background:
+    linear-gradient(rgba(30,20,15,0.7), rgba(30,20,15,0.7)),
+    url('https://images.unsplash.com/photo-1509042239860-f550ce710b93');
+
+  background-size:cover;
+  background-position:center;
+  animation:bgMove 20s infinite alternate;
+}
+@keyframes bgMove{
+  0%{background-position:center}
+  100%{background-position:top}
+}
+
+.app{display:grid;grid-template-columns:280px 1fr 360px;gap:12px;padding:12px}
+.panel{background:rgba(0,0,0,.5);backdrop-filter:blur(10px);border-radius:16px;padding:12px}
+
+.title{font-weight:700;margin-bottom:8px}
+.grid{display:grid;gap:8px}
+.tables{grid-template-columns:repeat(3,1fr)}
+.menu{grid-template-columns:repeat(3,1fr)}
+
+.card{
+  background:rgba(255,255,255,.08);
+  border-radius:14px;
+  padding:8px;
+  transition:0.2s;
+}
+.card:hover{transform:scale(1.03)}
+
+.table{cursor:pointer;text-align:center}
+.table.active{outline:2px solid #ffb74d}
+
+.green{background:rgba(34,197,94,.25)}
+.red{background:rgba(239,68,68,.25)}
+
+.menu-item img{width:100%;height:90px;object-fit:cover;border-radius:10px}
+
+.row{display:flex;justify-content:space-between;align-items:center}
+.btn{padding:6px 8px;border-radius:8px;border:none;cursor:pointer}
+.btn.primary{background:#ffb74d;color:#000}
+.btn.ghost{background:rgba(255,255,255,.15);color:#fff}
+.btn.danger{background:#ef4444;color:#fff}
+
+.badge{background:#111;padding:2px 6px;border-radius:6px}
+.small{font-size:12px;color:#ddd}
+.hr{height:1px;background:rgba(255,255,255,.2);margin:8px 0}
+.input{width:100%;padding:6px;border-radius:8px;border:none}
+</style>
+</head>
+
+<body>
+
+<div class="app">
+
+<!-- LEFT -->
+<div class="panel">
+<div class="title">🪑 Bàn</div>
+<div id="tables" class="grid tables"></div>
+
+<div class="hr"></div>
+
+<div class="title">🧑‍💼 Nhân viên</div>
+<div id="staff"></div>
+<div class="small">Quyền: <span id="role"></span></div>
+</div>
+
+<!-- MENU -->
+<div class="panel">
+<div class="row">
+  <div class="title">☕ Menu</div>
+  <input id="search" class="input" placeholder="Tìm món..." oninput="renderMenu()"/>
+</div>
+<div id="menu" class="grid menu"></div>
+</div>
+
+<!-- BILL -->
+<div class="panel">
+<div class="title">🧾 Hóa đơn</div>
+
+<div id="bill"></div>
+
+<div class="small">
+Số món: <b id="totalItems">0</b> | Tổng SL: <b id="totalQty">0</b>
+</div>
+
+<div class="hr"></div>
+
+<div class="row">
+  <div>Giảm %</div>
+  <input id="discount" type="number" value="0" class="input" oninput="renderBill()">
+</div>
+
+<div class="row">
+  <div>Voucher</div>
+  <input id="voucher" type="number" value="0" class="input" oninput="renderBill()">
+</div>
+
+<div class="hr"></div>
+
+<div class="row"><b>Tạm tính</b><b id="subTotal">0</b></div>
+<div class="row"><b>Giảm</b><b id="discountValue">0</b></div>
+<div class="row"><b>Tổng</b><b id="total">0</b></div>
+
+<div class="hr"></div>
+
+<button class="btn primary" onclick="payMoMo()">Thanh toán MoMo</button>
+<button class="btn ghost" onclick="clearTable()">Xóa bill</button>
+
+<div id="payStatus" class="small"></div>
+
+</div>
+
+</div>
+
+<script>
+
+// ===== FORMAT TIỀN =====
+function formatVND(n){
+  return n.toLocaleString('vi-VN') + 'đ';
+}
+
+// ===== DATA =====
+const tables = Array.from({length:10},(_,i)=>({id:i+1,name:`Bàn ${i+1}`,status:'Trống'}));
+
+const staff = [
+{name:'Admin',role:'admin'},
+{name:'Thu ngân',role:'cashier'},
+{name:'Phục vụ',role:'staff'}
+];
+
+let currentUser = staff[0];
+
+const menu = [
+{name:'Cà phê đen đá',price:20000,img:'https://file.hstatic.net/1000394081/file/cafe_den_34670358c35d4a21ad899a1f6c383dec.jpg'},
+{name:'Cà phê sữa',price:25000,img:'https://file.hstatic.net/1000394081/file/cafe_sua_da_11178a3fdb9541be89145160931959c9.jpg'},
+{name:'Cà phê muối',price:30000,img:'https://file.hstatic.net/1000394081/file/cafe_muoi_1cc8b1c236fe4ad8aab3138cd12236a9.jpg'},
+{name:'Cà phê trứng',price:35000,img:'https://file.hstatic.net/1000394081/file/cafe_trung_61789ddc2e554e11898a92087f6d2a4c.jpg'},
+{name:'Bạc xỉu',price:28000,img:'https://file.hstatic.net/1000394081/file/bac_xiu_71c481ff61514ad3a252eb0dd34dc972.jpg'},
+{name:'Cafe dừa',price:35000,img:'https://file.hstatic.net/1000394081/file/cafe_cot_dua_f18f64bc17fe453492fed64ca77b280c.jpg'},
+{name:'Bánh bông lan',price:20000,img:'https://cdn.tgdd.vn/2020/11/CookProduct/thumb-1200x676-2.jpg'},
+{name:'Nước cam',price:25000,img:'https://c.pxhere.com/images/ca/e7/df4100e6ac981890f72981e49b9a-1611588.jpg!d'},
+{name:'Nước chanh',price:20000,img:'https://media.vov.vn/sites/default/files/styles/large/public/2024-10/uong_nuoc_chanh_qua_nhieu_1.jpg'}
+];
+
+let selectedTable = null;
+const orders = {};
+
+// ===== RENDER =====
+function render(){
+renderTables();
+renderMenu();
+renderBill();
+renderStaff();
+}
+
+function renderTables(){
+document.getElementById('tables').innerHTML = tables.map(t=>`
+<div class="card table ${t.status==='Trống'?'green':'red'} ${selectedTable===t.id?'active':''}" onclick="selectTable(${t.id})">
+<b>${t.name}</b>
+<div class="small">${t.status}</div>
+</div>
+`).join('');
+}
+
+function renderStaff(){
+document.getElementById('staff').innerHTML = staff.map(s=>`• ${s.name} (${s.role})`).join('<br>');
+document.getElementById('role').innerText = currentUser.role;
+}
+
+function renderMenu(){
+const q = document.getElementById('search').value.toLowerCase();
+const list = menu.filter(m=>m.name.toLowerCase().includes(q));
+
+document.getElementById('menu').innerHTML = list.map(m=>`
+<div class="card menu-item" onclick="addItem('${m.name}',${m.price})">
+<img src="${m.img}">
+<b>${m.name}</b>
+<div class="badge">${formatVND(m.price)}</div>
+</div>
+`).join('');
+}
+
+function renderBill(){
+if(!selectedTable){
+document.getElementById('bill').innerHTML='Chọn bàn';
+return;
+}
+
+const items = orders[selectedTable]||[];
+let sub = items.reduce((s,i)=>s+i.price*i.qty,0);
+let totalQty = items.reduce((s,i)=>s+i.qty,0);
+
+let disc = sub * (document.getElementById('discount').value/100);
+let voucher = Number(document.getElementById('voucher').value);
+let total = sub - disc - voucher;
+
+document.getElementById('bill').innerHTML = items.map((i,idx)=>`
+<div class="card">
+${i.name} (${formatVND(i.price)})
+<div>
+<button onclick="decQty(${idx})">-</button>
+${i.qty}
+<button onclick="incQty(${idx})">+</button>
+</div>
+</div>
+`).join('');
+
+document.getElementById('totalItems').innerText = items.length;
+document.getElementById('totalQty').innerText = totalQty;
+
+document.getElementById('subTotal').innerText = formatVND(sub);
+document.getElementById('discountValue').innerText = formatVND(disc+voucher);
+document.getElementById('total').innerText = formatVND(total);
+}
+
+// ===== ACTION =====
+function selectTable(id){
+selectedTable=id;
+render();
+}
+
+function addItem(name,price){
+if(!selectedTable) return alert('Chọn bàn');
+
+if(!orders[selectedTable]) orders[selectedTable]=[];
+
+let item = orders[selectedTable].find(i=>i.name===name);
+if(item) item.qty++;
+else orders[selectedTable].push({name,price,qty:1});
+
+tables.find(t=>t.id===selectedTable).status='Đang phục vụ';
+
+render();
+}
+
+function incQty(i){orders[selectedTable][i].qty++;render();}
+function decQty(i){
+orders[selectedTable][i].qty--;
+if(orders[selectedTable][i].qty<=0) orders[selectedTable].splice(i,1);
+render();
+}
+
+function clearTable(){
+orders[selectedTable]=[];
+tables.find(t=>t.id===selectedTable).status='Trống';
+render();
+}
+
+function payMoMo(){
+if(currentUser.role==='staff') return alert('Không có quyền');
+document.getElementById('payStatus').innerText='Đang thanh toán...';
+setTimeout(()=>{
+clearTable();
+document.getElementById('payStatus').innerText='Thanh toán thành công ✅';
+},1500);
+}
+
+render();
+</script>
+
+</body>
+</html>
